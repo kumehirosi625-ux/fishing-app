@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#2a7ab8">
+<title>釣りタックル提案</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
+    background: #f0f5f9;
+    color: #222;
+    padding-bottom: calc(68px + env(safe-area-inset-bottom));
+    -webkit-text-size-adjust: 100%;
+  }
+  header {
+    background: #2a7ab8;
+    color: #fff;
+    padding: calc(14px + env(safe-area-inset-top)) 16px 14px;
+    position: sticky;
+    top: 0;
+    z-index: 10;
+  }
+  header h1 { margin: 0; font-size: 1.15em; }
+  header .sub { font-size: 0.8em; opacity: 0.9; margin-top: 2px; }
+  main { padding: 12px; }
+  .page { display: none; }
+  .page.active { display: block; }
+  h2 { font-size: 1.05em; margin: 4px 0 10px; }
+  .card {
+    background: #fff;
+    border-radius: 12px;
+    padding: 14px;
+    margin-bottom: 12px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+  }
+  label { display: block; font-size: 0.9em; color: #444; margin: 12px 0 6px; }
+  input, select {
+    width: 100%;
+    padding: 12px;
+    font-size: 16px;
+    border: 1px solid #c8d3dc;
+    border-radius: 8px;
+    background: #fff;
+    appearance: none;
+  }
+  .btn {
+    display: block;
+    width: 100%;
+    min-height: 48px;
+    margin-top: 12px;
+    font-size: 1em;
+    font-weight: bold;
+    background: #2a7ab8;
+    color: #fff;
+    border: none;
+    border-radius: 10px;
+    cursor: pointer;
+  }
+  .btn:active { opacity: 0.8; }
+  .btn.sub-btn { background: #5b6b78; }
+  .btn.small {
+    width: auto;
+    min-height: 36px;
+    margin: 0;
+    padding: 0 12px;
+    font-size: 0.85em;
+  }
+  .btn.small.danger { background: #c0392b; }
+  .btn.small.ghost { background: #e8f1f8; color: #1b5e8c; }
+  #map {
+    height: 300px;
+    width: 100%;
+    border-radius: 10px;
+    margin-bottom: 8px;
+  }
+  .spot-info {
+    font-size: 0.9em;
+    color: #444;
+    background: #f5f8fa;
+    border-radius: 8px;
+    padding: 8px 10px;
+    margin-top: 4px;
+  }
+  .spot-item {
+    padding: 10px 0;
+    border-bottom: 1px solid #eef2f5;
+  }
+  .spot-item:last-child { border-bottom: none; }
+  .spot-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .spot-name { font-weight: bold; }
+  .spot-actions { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+  .tackle-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 0;
+    border-bottom: 1px solid #eef2f5;
+  }
+  .tackle-item:last-child { border-bottom: none; }
+  .tackle-name { font-weight: bold; }
+  .tackle-detail { font-size: 0.85em; color: #666; margin-top: 2px; }
+  .badge {
+    display: inline-block;
+    font-size: 0.75em;
+    padding: 2px 8px;
+    border-radius: 10px;
+    background: #e3f1e6;
+    color: #1e7e34;
+    margin-left: 4px;
+  }
+  .badge.buy { background: #fdf1dc; color: #8a5a00; }
+  .badge.current { background: #d9ecff; color: #1b5e8c; }
+  .fish-title {
+    font-size: 1em;
+    font-weight: bold;
+    border-left: 5px solid #2a7ab8;
+    padding-left: 8px;
+    margin: 14px 0 8px;
+  }
+  .suggest-item { padding: 8px 0; border-bottom: 1px solid #eef2f5; font-size: 0.95em; }
+  .suggest-item:last-child { border-bottom: none; }
+  .muted { color: #666; font-size: 0.85em; }
+  .summary {
+    background: #eaf4fb;
+    border-radius: 10px;
+    padding: 12px;
+    font-size: 0.95em;
+    line-height: 1.6;
+  }
+  .summary strong { color: #1b5e8c; }
+  .empty { color: #888; text-align: center; padding: 16px 0; }
+
+  nav.tabbar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    background: #fff;
+    border-top: 1px solid #d5dee6;
+    padding-bottom: env(safe-area-inset-bottom);
+    z-index: 20;
+  }
+  nav.tabbar button {
+    flex: 1;
+    min-height: 60px;
+    background: none;
+    border: none;
+    font-size: 0.8em;
+    color: #777;
+    cursor: pointer;
+  }
+  nav.tabbar button .icon { display: block; font-size: 1.4em; }
+  nav.tabbar button.active { color: #2a7ab8; font-weight: bold; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1 id="pageTitle">釣り場</h1>
+  <div class="sub" id="headerSub">選択中：未選択</div>
+</header>
+
+<main>
+
+  <!-- タブ1：釣り場（地図とお気に入り） -->
+  <section id="tab-spot" class="page active">
+    <div class="card">
+      <h2>地図で釣り場を選ぶ</h2>
+      <div id="map"></div>
+      <button class="btn sub-btn" onclick="locateMe()">現在地に移動</button>
+      <div class="spot-info" id="spotInfo">地図をタップすると地点が選べます。</div>
+      <label for="spotName">この地点の名前（例：○○漁港の外側）</label>
+      <input id="spotName" type="text" placeholder="釣り場の名前">
+      <button class="btn" onclick="addSpot()">お気に入りに登録</button>
+    </div>
+
+    <div class="card">
+      <h2>お気に入りの釣り場（<span id="spotCount">0</span>件）</h2>
+      <div id="spotList"></div>
+    </div>
+  </section>
+
+  <!-- タブ2：タックル登録 -->
+  <section id="tab-tackle" class="page">
+    <div class="card">
+      <h2>タックルを登録</h2>
+      <label for="category">種類</label>
+      <select id="category">
+        <option value="rod">ロッド</option>
+        <option value="reel">リール</option>
+        <option value="line">ライン</option>
+        <option value="lure">ルアー・オモリ・ジグ</option>
+      </select>
+      <label for="name">名前（例：シマノ ソルティガ 2.4m）</label>
+      <input id="name" type="text" placeholder="道具の名前">
+      <label for="fish">対象魚（カンマ区切り、例：アジ,メバル）</label>
+      <input id="fish" type="text" placeholder="アジ,メバル">
+      <label for="weight">重さ（g、ルアー・ジグ・オモリの場合）</label>
+      <input id="weight" type="number" inputmode="decimal" min="0" placeholder="例：30">
+      <button class="btn" onclick="addTackle()">登録する</button>
+    </div>
+
+    <div class="card">
+      <h2>登録済み（<span id="count">0</span>件）</h2>
+      <div id="tackleList"></div>
+    </div>
+  </section>
+
+  <!-- タブ3：海況の入力 -->
+  <section id="tab-cond" class="page">
+    <div class="card">
+      <h2>今日の海の条件</h2>
+      <p class="muted" id="condSpot">釣り場：未選択（釣り場タブで選んでください）</p>
+      <label for="month">月</label>
+      <select id="month"></select>
+      <label for="wind">風速（m/s）</label>
+      <input id="wind" type="number" inputmode="decimal" min="0" step="0.1" value="3">
+      <label for="wave">波高（m）</label>
+      <input id="wave" type="number" inputmode="decimal" min="0" step="0.1" value="0.5">
+      <label for="tide">潮回り</label>
+      <select id="tide">
+        <option value="大潮">大潮</option>
+        <option value="中潮">中潮</option>
+        <option value="小潮">小潮</option>
+        <option value="長潮">長潮</option>
+        <option value="若潮">若潮</option>
+      </select>
+      <button class="btn" onclick="runSuggest()">提案を見る</button>
+    </div>
+  </section>
+
+  <!-- タブ4：提案結果 -->
+  <section id="tab-result" class="page">
+    <div class="card" id="resultBody">
+      <p class="empty">「海況」タブで条件を入力すると、ここに提案が表示されます。</p>
+    </div>
+  </section>
+
+</main>
+
+<nav class="tabbar">
+  <button data-tab="spot" class="active" onclick="showTab('spot')">
+    <span class="icon">🗺️</span>釣り場
+  </button>
+  <button data-tab="tackle" onclick="showTab('tackle')">
+    <span class="icon">🎣</span>タックル
+  </button>
+  <button data-tab="cond" onclick="showTab('cond')">
+    <span class="icon">🌊</span>海況
+  </button>
+  <button data-tab="result" onclick="showTab('result')">
+    <span class="icon">📋</span>提案
+  </button>
+</nav>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const TACKLE_KEY = "tackle-app-v1";
+const SPOT_KEY = "fishing-spots-v1";
+const CURRENT_KEY = "fishing-current-spot-v1";
+
+let tackles = JSON.parse(localStorage.getItem(TACKLE_KEY) || "[]");
+let spots = JSON.parse(localStorage.getItem(SPOT_KEY) || "[]");
+let currentSpotId = JSON.parse(localStorage.getItem(CURRENT_KEY) || "null");
+let pendingPos = null;   // 地図でタップした未保存の地点
+let tempMarker = null;   // 未保存地点のマーカー
+let spotMarkers = {};    // お気に入りのマーカー（id → marker）
+
+const CATEGORY_LABEL = { rod: "ロッド", reel: "リール", line: "ライン", lure: "ルアー・オモリ・ジグ" };
+const TAB_TITLE = { spot: "釣り場", tackle: "手持ちタックル", cond: "海の条件", result: "提案結果" };
+
+// 未所持品の紹介用データ（今後はデータベース化する予定）
+const CATALOG = [
+  { name: "ライトゲーム用ロッド（1.8〜2.4m）", category: "rod", fish: ["アジ", "メバル", "カサゴ"], reason: "軽いジグで底付近を細かく探れ、アジやメバルの小さなアタリを感じやすくなります。" },
+  { name: "シーバス用ルアーロッド（9ft前後）", category: "rod", fish: ["シーバス"], reason: "遠投とルアー操作がしやすく、河口や磯際のシーバスに対応できます。" },
+  { name: "ジギング用ジグ 30〜60g", category: "lure", fish: ["青物", "マダイ"], reason: "潮が速い日でも底を取りやすく、青物やマダイの回遊に対応できます。" },
+  { name: "メバル用ワーム 1〜3g", category: "lure", fish: ["メバル"], reason: "軽い重さで自然に漂わせられ、夜のメバルに効果が期待できます。" }
+];
+
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+// 地図の初期化（日本全体を表示）
+const map = L.map("map").setView([35.68, 139.76], 8);
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxZoom: 18,
+  attribution: "© OpenStreetMap contributors"
+}).addTo(map);
+
+map.on("click", e => setPending(e.latlng));
+
+function setPending(latlng) {
+  pendingPos = { lat: latlng.lat, lng: latlng.lng };
+  if (tempMarker) {
+    tempMarker.setLatLng(latlng);
+  } else {
+    tempMarker = L.marker(latlng).addTo(map);
+  }
+  document.getElementById("spotInfo").textContent =
+    `選択地点：緯度 ${latlng.lat.toFixed(4)}、経度 ${latlng.lng.toFixed(4)}`;
+}
+
+function locateMe() {
+  if (!navigator.geolocation) { alert("この端末では現在地を取得できません"); return; }
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      const ll = L.latLng(pos.coords.latitude, pos.coords.longitude);
+      map.setView(ll, 13);
+      setPending(ll);
+    },
+    () => alert("現在地を取得できませんでした。位置情報の許可を確認してください"),
+    { enableHighAccuracy: true, timeout: 10000 }
+  );
+}
+
+// タブ切り替え
+function showTab(name) {
+  document.querySelectorAll(".page").forEach(p => p.classList.remove("active"));
+  document.getElementById("tab-" + name).classList.add("active");
+  document.querySelectorAll("nav.tabbar button").forEach(b => {
+    b.classList.toggle("active", b.dataset.tab === name);
+  });
+  document.getElementById("pageTitle").textContent = TAB_TITLE[name];
+  if (name === "spot") map.invalidateSize();
+  window.scrollTo(0, 0);
+}
+
+function currentSpot() {
+  return spots.find(s => s.id === currentSpotId) || null;
+}
+
+function saveSpots() {
+  localStorage.setItem(SPOT_KEY, JSON.stringify(spots));
+}
+
+function addSpot() {
+  const name = document.getElementById("spotName").value.trim();
+  if (!pendingPos) { alert("地図をタップして地点を選んでください"); return; }
+  if (!name) { alert("釣り場の名前を入力してください"); return; }
+  const spot = { id: Date.now(), name: name, lat: pendingPos.lat, lng: pendingPos.lng };
+  spots.push(spot);
+  saveSpots();
+  if (tempMarker) { map.removeLayer(tempMarker); tempMarker = null; }
+  pendingPos = null;
+  document.getElementById("spotName").value = "";
+  document.getElementById("spotInfo").textContent = "地点を登録しました。続けて地図をタップできます。";
+  drawSpotMarkers();
+  renderSpots();
+}
+
+function setCurrentSpot(id) {
+  currentSpotId = id;
+  localStorage.setItem(CURRENT_KEY, JSON.stringify(id));
+  const s = currentSpot();
+  if (s) map.setView([s.lat, s.lng], 12);
+  updateHeader();
+  renderSpots();
+  showTab("cond");
+}
+
+function deleteSpot(id) {
+  if (!confirm("この釣り場を削除しますか？")) return;
+  spots = spots.filter(s => s.id !== id);
+  saveSpots();
+  if (currentSpotId === id) {
+    currentSpotId = null;
+    localStorage.setItem(CURRENT_KEY, "null");
+  }
+  drawSpotMarkers();
+  renderSpots();
+  updateHeader();
+}
+
+function drawSpotMarkers() {
+  Object.values(spotMarkers).forEach(m => map.removeLayer(m));
+  spotMarkers = {};
+  spots.forEach(s => {
+    const m = L.marker([s.lat, s.lng]).addTo(map);
+    m.bindPopup(esc(s.name));
+    m.on("click", () => setCurrentSpot(s.id));
+    spotMarkers[s.id] = m;
+  });
+}
+
+function renderSpots() {
+  const list = document.getElementById("spotList");
+  document.getElementById("spotCount").textContent = spots.length;
+  if (spots.length === 0) {
+    list.innerHTML = '<p class="empty">まだ登録がありません</p>';
+    return;
+  }
+  list.innerHTML = spots.map(s => {
+    const isCurrent = s.id === currentSpotId;
+    return `<div class="spot-item">
+      <div class="spot-head">
+        <span class="spot-name">${esc(s.name)}${isCurrent ? '<span class="badge current">選択中</span>' : ""}</span>
+      </div>
+      <div class="muted">緯度 ${s.lat.toFixed(4)}、経度 ${s.lng.toFixed(4)}</div>
+      <div class="spot-actions">
+        <button class="btn small" onclick="setCurrentSpot(${s.id})">この釣り場で提案</button>
+        <button class="btn small danger" onclick="deleteSpot(${s.id})">削除</button>
+      </div>
+    </div>`;
+  }).join("");
+}
+
+function updateHeader() {
+  const s = currentSpot();
+  const label = s ? s.name : "未選択";
+  document.getElementById("headerSub").textContent = "選択中：" + label;
+  document.getElementById("condSpot").textContent =
+    "釣り場：" + (s ? s.name : "未選択（釣り場タブで選んでください）");
+}
+
+function saveTackles() {
+  localStorage.setItem(TACKLE_KEY, JSON.stringify(tackles));
+}
+
+function addTackle() {
+  const name = document.getElementById("name").value.trim();
+  if (!name) { alert("名前を入力してください"); return; }
+  const fish = document.getElementById("fish").value
+    .split(",").map(s => s.trim()).filter(s => s !== "");
+  const weightValue = document.getElementById("weight").value;
+  tackles.push({
+    category: document.getElementById("category").value,
+    name: name,
+    fish: fish,
+    weight: weightValue === "" ? null : Number(weightValue)
+  });
+  saveTackles();
+  document.getElementById("name").value = "";
+  document.getElementById("fish").value = "";
+  document.getElementById("weight").value = "";
+  renderTackles();
+}
+
+function deleteTackle(index) {
+  if (!confirm("この道具を削除しますか？")) return;
+  tackles.splice(index, 1);
+  saveTackles();
+  renderTackles();
+}
+
+function renderTackles() {
+  const list = document.getElementById("tackleList");
+  document.getElementById("count").textContent = tackles.length;
+  if (tackles.length === 0) {
+    list.innerHTML = '<p class="empty">まだ登録がありません</p>';
+    return;
+  }
+  list.innerHTML = tackles.map((t, i) => {
+    const detail = [
+      CATEGORY_LABEL[t.category],
+      t.fish.length ? "対象: " + t.fish.join("・") : "",
+      t.weight !== null ? t.weight + "g" : ""
+    ].filter(Boolean).join(" / ");
+    return `<div class="tackle-item">
+      <div>
+        <div class="tackle-name">${esc(t.name)}</div>
+        <div class="tackle-detail">${esc(detail)}</div>
+      </div>
+      <button class="btn small danger" onclick="deleteTackle(${i})">削除</button>
+    </div>`;
+  }).join("");
+}
+
+// 月ごとの狙い目の魚（簡易ルール）
+function seasonFish(month) {
+  if (month >= 3 && month <= 5) return ["メバル", "アジ", "マダイ"];
+  if (month >= 6 && month <= 8) return ["アジ", "サバ", "シーバス"];
+  if (month >= 9 && month <= 11) return ["青物", "アジ", "シーバス"];
+  return ["メバル", "カサゴ", "ヒラメ"];
+}
+
+// 条件から使うオモリ・ジグの目安の重さ（g）を決める
+function targetWeight(cond) {
+  let w = 7;
+  if (cond.wind >= 5) w += 10;
+  if (["大潮", "中潮"].includes(cond.tide)) w += 10;
+  if (cond.wave >= 1.5) w += 10;
+  return w;
+}
+
+function runSuggest() {
+  const cond = {
+    month: Number(document.getElementById("month").value),
+    wind: Number(document.getElementById("wind").value),
+    wave: Number(document.getElementById("wave").value),
+    tide: document.getElementById("tide").value
+  };
+  const spot = currentSpot();
+  const weight = targetWeight(cond);
+  const fishes = seasonFish(cond.month).slice(0, 3);
+
+  let html = `<div class="summary">釣り場：<strong>${spot ? esc(spot.name) : "未選択"}</strong><br>
+    今の条件では、オモリ・ジグは <strong>約${weight}g</strong> が目安です。<br>
+    狙いやすい魚は <strong>${fishes.map(esc).join("、")}</strong> です。</div>`;
+
+  fishes.forEach(fish => {
+    html += `<div class="fish-title">${esc(fish)}</div>`;
+    const rods = tackles.filter(t => t.category === "rod" && t.fish.includes(fish));
+    const lures = tackles.filter(t => t.category === "lure" && t.weight !== null && Math.abs(t.weight - weight) <= 10);
+
+    rods.forEach(t => {
+      html += `<div class="suggest-item">ロッド：${esc(t.name)}<span class="badge">手持ち</span></div>`;
+    });
+    lures.forEach(t => {
+      html += `<div class="suggest-item">ルアー・ジグ：${esc(t.name)}（${t.weight}g）<span class="badge">手持ち</span></div>`;
+    });
+    if (!rods.length && !lures.length) {
+      html += '<div class="suggest-item muted">手持ちで合う道具がありません。</div>';
+    }
+
+    CATALOG.filter(c => c.fish.includes(fish) && !tackles.some(t => t.name === c.name))
+      .forEach(c => {
+        html += `<div class="suggest-item">追加候補：${esc(c.name)}<span class="badge buy">未所持</span><br>
+          <span class="muted">${esc(c.reason)}</span></div>`;
+      });
+  });
+
+  document.getElementById("resultBody").innerHTML = html;
+  showTab("result");
+}
+
+// 月の選択肢を作り、今月を初期値にする
+(function initMonth() {
+  const sel = document.getElementById("month");
+  for (let m = 1; m <= 12; m++) {
+    sel.add(new Option(m + "月", m));
+  }
+  sel.value = new Date().getMonth() + 1;
+})();
+
+drawSpotMarkers();
+renderSpots();
+renderTackles();
+updateHeader();
+</script>
+
+</body>
+</html>
